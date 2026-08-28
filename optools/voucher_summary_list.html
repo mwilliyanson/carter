@@ -373,13 +373,7 @@
             color: #9ca3af;
         }
 
-        .external-reference {
-            max-width: 220px;
-
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-
+       .external-reference {
             font-family:
                 "SFMono-Regular",
                 Consolas,
@@ -388,7 +382,12 @@
             font-size: 11px;
 
             color: #4b5563;
+
+            white-space: normal;
+            overflow-wrap: anywhere;
+            word-break: break-word;
         }
+
 
         .empty-reference {
             color: #c4c7ce;
