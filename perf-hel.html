@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bicarakan — Psychologist Performance</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#182033;--muted:#737b8c;--line:#e8eaf0;--purple:#625ee8;--green:#159570;--orange:#d97706;--red:#dc4c64;--shadow:0 12px 35px rgba(25,32,55,.07)}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(135deg,#f8f9fc,#f2f1fb);color:var(--ink);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.wrap{max-width:1240px;margin:auto;padding:38px 24px 60px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:25px}
+.eyebrow{color:var(--purple);font-size:11px;font-weight:800;letter-spacing:.13em;text-transform:uppercase;margin-bottom:8px}
+h1{font-size:31px;letter-spacing:-.035em;margin:0 0 7px}
+.sub{color:var(--muted);margin:0;font-size:14px}
+.badge{background:#fff;border:1px solid var(--line);border-radius:999px;padding:9px 13px;font-size:12px;color:var(--muted)}
+.panel{background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:19px;box-shadow:var(--shadow)}
+.controls{padding:20px;display:grid;grid-template-columns:1.8fr 1fr 1fr auto auto;gap:13px;align-items:end}
+label{display:block;font-size:11px;font-weight:800;color:#596173;margin-bottom:7px}
+input,select{height:46px;width:100%;border:1px solid #dfe2ea;border-radius:11px;padding:0 12px;background:#fff;color:var(--ink);font:inherit;outline:none}
+input:focus,select:focus{border-color:#aaa7ef;box-shadow:0 0 0 4px rgba(98,94,232,.1)}
+button{height:46px;border:0;border-radius:11px;padding:0 19px;background:linear-gradient(135deg,#625ee8,#7c5ce7);color:#fff;font-weight:800;cursor:pointer;box-shadow:0 7px 16px rgba(98,94,232,.22)}
+button.secondary{background:#fff;color:var(--purple);border:1px solid var(--purple);box-shadow:none}
+button:disabled{opacity:.55;cursor:not-allowed}
+.status{padding:12px 20px;color:var(--muted);font-size:12px}
+.error{color:var(--red)}
+.profile{display:none;margin-top:18px;padding:18px;align-items:center;gap:14px}
+.avatar{width:50px;height:50px;border-radius:15px;background:#e4e1ff;color:#514bbd;display:grid;place-items:center;font-weight:850;font-size:17px}
+.profile h2{font-size:19px;margin:0 0 3px}
+.profile p{font-size:11px;color:var(--muted);margin:0}
+.metrics{display:none}
+.section{font-size:16px;font-weight:850;margin:27px 0 11px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.metric{background:#fff;border:1px solid var(--line);border-radius:15px;padding:16px;box-shadow:0 5px 18px rgba(25,32,55,.04)}
+.metric .label{font-size:11px;color:var(--muted);font-weight:700;margin:0 0 8px}
+.value{font-size:24px;font-weight:850;letter-spacing:-.03em}
+.hint{font-size:10px;color:#969cab;margin-top:4px}
+.good .value{color:var(--green)}
+.warn .value{color:var(--orange)}
+.bad .value{color:var(--red)}
+.retention{padding:18px;overflow:auto}
+table{width:100%;border-collapse:collapse;min-width:760px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:center;font-size:11px}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:#fff;font-weight:800}
+th{color:#777f8f;font-size:10px;text-transform:uppercase;letter-spacing:.05em}
+.heat{display:inline-block;min-width:29px;padding:5px 6px;border-radius:7px;font-weight:800}
+.empty{text-align:center;padding:45px;color:var(--muted)}
+.leaderboard-table tbody tr{cursor:pointer;transition:background .15s}
+.leaderboard-table tbody tr:hover{background:#f0efff}
+.rank-badge{font-weight:800;color:var(--purple);display:inline-block;width:24px}
+@media(max-width:900px){.controls{grid-template-columns:1fr 1fr}.grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){.wrap{padding:25px 14px}.top{display:block}.badge{display:inline-block;margin-top:14px}.controls{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}h1{font-size:27px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <div class="eyebrow">Bicarakan · Internal Tools</div>
+      <h1>Psychologist Performance</h1>
+      <p class="sub">Review availability, reliability and retention for each psychologist.</p>
+    </div>
+    <div id="apiBadge" class="badge">● Connecting…</div>
+  </div>
+
+  <div class="panel">
+    <div class="controls">
+      <div>
+        <label>PSYCHOLOGIST</label>
+        <select id="psych" disabled><option>Loading psychologists…</option></select>
+      </div>
+      <div>
+        <label>START DATE</label>
+        <input id="date" type="date" value="2026-01-01">
+      </div>
+      <div>
+        <label>ACCESS CODE</label>
+        <input id="code" type="password" placeholder="Enter access code">
+      </div>
+      <button id="go" disabled>View performance</button>
+      <button id="loopGo" class="secondary" disabled>Analyze All (Loop)</button>
+    </div>
+    <div id="status" class="status"></div>
+  </div>
+
+  <!-- Leaderboard / Overview Section -->
+  <div id="leaderboardSection" style="display:none;" class="panel retention" style="margin-top:20px;">
+    <div class="section" style="padding: 10px 10px 0 10px;">Ranked Performance (High to Low)</div>
+    <p class="sub" style="padding: 0 10px 15px 10px;">Sorted by Booked Ratio (%). Click any row to inspect details.</p>
+    <div id="leaderboardContainer"></div>
+  </div>
+
+  <!-- Detailed Individual Profile Section -->
+  <div id="profile" class="panel profile">
+    <div id="avatar" class="avatar">?</div>
+    <div>
+      <h2 id="name">—</h2>
+      <p id="id">—</p>
+    </div>
+  </div>
+
+  <div id="metrics" class="metrics">
+    <div class="section">Availability</div>
+    <div id="availability" class="grid"></div>
+    <div class="section">Reliability</div>
+    <div id="reliability" class="grid"></div>
+    <div class="section">Retention cohorts</div>
+    <div class="panel retention" id="retention"></div>
+  </div>
+</div>
+
+<script>
+const ACCOUNT = 'https://gopher.bicarakan.id/freud/account/counselor/list';
+const PERFORMANCE = 'https://www.gopher.bicarakan.id/limbo/intools/performance';
+const API_KEY = 'B3mJnGSf.zYPOv6oxB4tUlFvwqK3o1DeCeNDivkTT';
+
+let accounts = [];
+let batchResults = [];
+const $ = x => document.getElementById(x);
+
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function n(v,d=0){return v==null?'—':Number(v).toLocaleString('en-US',{maximumFractionDigits:d})}
+function h(v){return v==null?'—':n(v,1)+'h'}
+function initials(s){return(s||'?').split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()}
+function sleep(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
+
+function card(l,v,hi='',tone=''){return `<div class="metric ${tone}"><div class="label">${l}</div><div class="value">${v}</div>${hi?`<div class="hint">${hi}</div>`:''}</div>`}
+function status(s,error=false){$('status').innerHTML=error?`<span class="error">${s}</span>`:s}
+
+async function loadAccounts(){
+  try{
+    let r = await fetch(ACCOUNT, {
+      method: 'POST',
+      headers: {
+        'Content-Type':'application/json',
+        'Accept':'*/*',
+        'x-api-key':API_KEY,
+        'platform':'Web',
+        'locale':'en_US',
+        'App-Version-Code':'7',
+        'App-Version-Name':'0.0.7'
+      },
+      body: '{}'
+    });
+    if(!r.ok) throw Error('HTTP '+r.status);
+    let j = await r.json();
+    accounts = j?.data?.account_list || [];
+    $('psych').innerHTML = '<option value="">Select a psychologist…</option>' + 
+      accounts.map(a => `<option value="${esc(a.account_id)}">${esc(a.displayed_name || `${a.first_name}${a.last_name}`)}</option>`).join('');
+    
+    $('psych').disabled = false;
+    $('go').disabled = false;
+    $('loopGo').disabled = false;
+    $('apiBadge').textContent = `● ${accounts.length} psychologists`;
+  } catch(e) {
+    $('apiBadge').textContent = '● API connection failed';
+    status('Could not load psychologists. '+esc(e.message)+' — if opened directly as a file, browser CORS may block the request.', true);
+  }
+}
+
+function render(d, selectedId){
+  let targetId = selectedId || $('psych').value;
+  let a = d.AvailabilityMetrics || {}, r = d.AvailabilityReliabilityMetrics || {};
+  let acct = accounts.find(x => x.account_id === targetId);
+  let name = acct?.displayed_name || `${acct?.first_name || ''} ${acct?.last_name || ''}`.trim() || 'Psychologist';
+  
+  $('name').textContent = name;
+  $('id').textContent = `${acct?.account_id || targetId} · from ${$('date').value}`;
+  $('avatar').textContent = initials(name);
+  $('profile').style.display = 'flex';$('metrics').style.display = 'block';
+
+  let bookedPct = a.AvailabilityHours ? (a.BookedHours / a.AvailabilityHours * 100) : 0;
+  let totalSessions = (a.SessionsWithinAvailability || 0) + (a.SessionsOutsideAvailability || 0);
+  let withinPct = totalSessions ? (a.SessionsWithinAvailability / totalSessions * 100) : 0;
+
+  $('availability').innerHTML = [
+    card('Availability', h(a.AvailabilityHours), h(a.AvailabilitySpanHours)+' span'),
+    card('Booked', h(a.BookedHours), n(bookedPct,1)+'% of availability', bookedPct>=70?'good':bookedPct>=50?'warn':''),
+    card('Online availability', h(a.OnlineAvailabilityHours)),
+    card('Offline availability', h(a.OfflineAvailabilityHours)),
+    card('Within availability', n(a.SessionsWithinAvailability), n(withinPct,1)+'% of booked sessions', withinPct>=80?'good':'warn'),
+    card('Outside availability', n(a.SessionsOutsideAvailability), `${n(a.OnlineSessionsOutsideAvailability)} online · ${n(a.OfflineSessionsOutsideAvailability)} offline`, a.SessionsOutsideAvailability?'warn':'good'),
+    card('Blocks', n(a.BlockCount), 'availability blocks', a.BlockCount?'warn':'good'),
+    card('Lost availability', h(a.LostAvailabilityHours), 'lost hours', a.LostAvailabilityHours?'warn':'good'),
+    card('Day-offs', n(a.DayOffCount), 'total day-off count')
+  ].join('');
+
+  $('reliability').innerHTML = [
+    card('Day-off requests', n(r.DayOffRequestCount)),
+    card('Average notice', h(r.AverageDayOffNoticeHours), 'before day-off'),
+    card('Planned requests', n(r.PlannedDayOffRequestCount)),
+    card('Short notice', n(r.ShortNoticeDayOffRequestCount)),
+    card('Very short notice', n(r.VeryShortNoticeDayOffRequestCount)),
+    card('Same-day requests', n(r.SameDayDayOffRequestCount), '', r.SameDayDayOffRequestCount?'bad':'good'),
+    card('Reschedules', n(r.RescheduleCount)),
+    card('Provider changes', n(r.ProviderChangeRescheduleCount)),
+    card('Same-provider reschedules', n(r.SameProviderRescheduleCount)),
+    card('Day-off affected hours', h(r.DayOffAffectedBookedHours)),
+    card('Cancelled sessions', n(r.DayOffCancelledSessionCount)),
+    card('Rescheduled sessions', n(r.DayOffRescheduledSessionCount))
+  ].join('');
+
+  renderRetention(d.RetentionMetrics || []);
+}
+
+function renderRetention(rows){
+  if(!rows.length){
+    $('retention').innerHTML = '<div class="empty">No retention cohort data available.</div>';
+    return;
+  }
+  let ps = Array.from({length:13}, (_,i) => 'period_'+i);
+  let max = Math.max(1, ...rows.flatMap(r => ps.map(p => Number(r[p] || 0))));
+  let head = ps.map((_,i) => `<th>P${i}</th>`).join('');
+  let body = rows.map(r => {
+    let dt = new Date(r.cohort_month);
+    let label = isNaN(dt) ? r.cohort_month : dt.toLocaleDateString('en-US', {month:'short', year:'numeric'});
+    return `<tr><td>${esc(label)}</td>` + ps.map(p => {
+      let v = Number(r[p] || 0);
+      let alpha = .08 + (v/max) * .58;
+      return `<td><span class="heat" style="background:rgba(38,164,112,${alpha.toFixed(2)})">${v}</span></td>`;
+    }).join('') + '</tr>';
+  }).join('');
+  
+  $('retention').innerHTML = `<table><thead><tr><th>Cohort</th>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+async function fetchSinglePerformance(id){
+  let r = await fetch(PERFORMANCE, {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({
+      psychologist_id: id,
+      start_date: $('date').value,
+      access_code: $('code').value.trim()
+    })
+  });
+  let j = await r.json();
+  if(!r.ok) throw Error(j?.message || 'HTTP '+r.status);
+  return j?.data || {};
+}
+
+async function performance(){
+  let id = $('psych').value;
+  if(!id) return status('Please select a psychologist.', true);
+  if(!$('date').value) return status('Please select a start date.', true);
+  if(!$('code').value.trim()) return status('Please enter the access code.', true);
+
+  $('go').disabled = true;
+  $('loopGo').disabled = true;
+  $('go').textContent = 'Loading…';$('metrics').style.display = 'none';
+
+  try {
+    let data = await fetchSinglePerformance(id);
+    render(data);
+    status('');
+  } catch(e) {
+    status('Could not load performance: '+esc(e.message), true);
+  } finally {
+    $('go').disabled = false;
+    $('loopGo').disabled = false;
+    $('go').textContent = 'View performance';
+  }
+}
+
+async function loopPerformance(){
+  if(!$('date').value) return status('Please select a start date.', true);
+  if(!$('code').value.trim()) return status('Please enter the access code.', true);
+  if(!accounts.length) return status('No psychologists available to process.', true);
+
+  $('go').disabled = true;
+  $('loopGo').disabled = true;
+  $('metrics').style.display = 'none';
+  $('profile').style.display = 'none';$('leaderboardSection').style.display = 'none';
+
+  batchResults = [];
+  let total = accounts.length;
+
+  for(let i = 0; i < total; i++){
+    let acct = accounts[i];
+    let remaining = total - i;
+    let estTime = remaining * 2; // 2 sec delay per step
+
+    status(`Processing <strong>${i+1}</strong> of <strong>${total}</strong>: ${esc(acct.displayed_name || acct.account_id)} (Estimated time remaining: ~${estTime}s)`);
+
+    try {
+      let data = await fetchSinglePerformance(acct.account_id);
+      let avail = data.AvailabilityMetrics || {};
+      let bookedPct = avail.AvailabilityHours ? (avail.BookedHours / avail.AvailabilityHours * 100) : 0;
+      
+      batchResults.push({
+        account_id: acct.account_id,
+        name: acct.displayed_name || `${acct.first_name || ''} ${acct.last_name || ''}`.trim() || acct.account_id,
+        bookedPct: bookedPct,
+        bookedHours: avail.BookedHours || 0,
+        availHours: avail.AvailabilityHours || 0,
+        data: data
+      });
+    } catch(e) {
+      console.warn(`Failed for ${acct.account_id}`, e);
+    }
+
+    if(i < total - 1){
+      await sleep(2000); // 2 seconds delay per requirement
+    }
+  }
+
+  // Sort from high to low
+  batchResults.sort((a,b) => b.bookedPct - a.bookedPct);
+
+  renderLeaderboard();
+  status(`Completed processing all ${total} psychologists! Click any row below to view full details.`);
+  $('go').disabled = false;
+  $('loopGo').disabled = false;
+}
+
+function renderLeaderboard(){
+  if(!batchResults.length) return;
+  
+  let rowsHtml = batchResults.map((item, idx) => `
+    <tr onclick="selectFromLeaderboard('${esc(item.account_id)}')">
+      <td><span class="rank-badge">#${idx+1}</span> ${esc(item.name)}</td>
+      <td>${n(item.bookedPct, 1)}%</td>
+      <td>${h(item.bookedHours)}</td>
+      <td>${h(item.availHours)}</td>
+    </tr>
+  `).join('');
+
+  $('leaderboardContainer').innerHTML = `
+    <table class="leaderboard-table">
+      <thead>
+        <tr>
+          <th>Psychologist</th>
+          <th>Booked Utilization (%)</th>
+          <th>Booked Hours</th>
+          <th>Available Hours</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rowsHtml}
+      </tbody>
+    </table>
+  `;
+  $('leaderboardSection').style.display = 'block';
+}
+
+function selectFromLeaderboard(accountId){
+  $('psych').value = accountId;
+  let item = batchResults.find(x => x.account_id === accountId);
+  if(item){
+    render(item.data, accountId);
+    $('profile').scrollIntoView({ behavior: 'smooth' });
+  }
+}
+
+$('go').onclick = performance;
+$('loopGo').onclick = loopPerformance;
+$('psych').onchange = () => {
+  $('metrics').style.display = 'none';$('profile').style.display = 'none';
+  status('');
+};
+
+loadAccounts();
+</script>
+</body>
+</html>
