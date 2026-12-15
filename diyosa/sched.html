@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Counselor calendar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#101418);--panel:light-dark(#f6f7f9,#171c22);--ink:light-dark(#101418,#eef1f4);
+--muted:light-dark(#5d6670,#9aa4ae);--line:light-dark(#e4e7eb,#262d35);--accent:#ffd84a;--accent-ink:#101418;
+--today:#1a73e8;--now:#e5484d;--hover:light-dark(#eef1f4,#1e252d)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+button,select,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--today);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* top bar */
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:12px 20px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;margin-right:6px}
+.logo{width:34px;height:34px;border-radius:10px;background:var(--accent);display:grid;place-items:center;color:var(--accent-ink)}
+.field{position:relative}
+.field select{appearance:none;height:42px;padding:0 40px 0 14px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font-weight:600;cursor:pointer;font-size:15px}
+.field::after{content:"";position:absolute;right:16px;top:17px;width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);pointer-events:none}
+.btn{height:42px;padding:0 16px;border:1px solid var(--line);border-radius:999px;background:transparent;font-weight:600;cursor:pointer}
+.btn:hover{background:var(--hover)}
+.icon{width:42px;padding:0;display:grid;place-items:center;border:0}
+.range{font-size:20px;font-weight:700;white-space:nowrap}
+.spacer{flex:1}
+.seg{display:flex;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--panel)}
+.seg button{border:0;background:transparent;height:34px;padding:0 16px;border-radius:999px;font-weight:600;cursor:pointer;color:var(--muted)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.status{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.dot{width:8px;height:8px;border-radius:50%;background:#2fb67c}
+.status.loading .dot{background:var(--accent);animation:pulse 1s infinite}
+.status.err .dot{background:var(--now)}
+@keyframes pulse{50%{opacity:.3}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand"><div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div>Sessions</div>
+  <label class="field" aria-label="Counselor"><select id="counselor"></select></label>
+  <button class="btn" id="today">Today</button>
+  <div style="display:flex">
+    <button class="btn icon" id="prev" aria-label="Previous"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <button class="btn icon" id="next" aria-label="Next"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
+  </div>
+  <div class="range" id="range"></div>
+  <div class="spacer"></div>
+  <div class="status" id="status"><span class="dot"></span><span id="statusText">Ready</span></div>
+  <button class="btn icon" id="refresh" aria-label="Refresh"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
+  <div class="seg" role="group" aria-label="View">
+    <button data-view="day">Day</button><button data-view="week">Week</button><button data-view="month">Month</button>
+  </div>
+</header>
+
+<style>
+main{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.summary{display:flex;flex-wrap:wrap;gap:8px 22px;padding:10px 20px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)}
+.summary b{color:var(--ink);font-size:15px;margin-right:4px}
+.summary .hl{background:var(--accent);color:var(--accent-ink);padding:1px 10px;border-radius:999px}
+.summary .hl b{color:var(--accent-ink)}
+
+/* time grid */
+.tg{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.tg-head{display:grid;border-bottom:1px solid var(--line);padding-right:var(--sb,0)}
+.tg-head .dh{padding:8px 4px 10px;text-align:center;border-left:1px solid var(--line);cursor:pointer}
+.tg-head .dh:hover{background:var(--hover)}
+.dh .dow{font-size:12px;font-weight:700;color:var(--muted)}
+.dh .num{font-size:24px;font-weight:700;width:44px;height:44px;line-height:44px;border-radius:50%;margin:2px auto 0}
+.dh.is-today .dow{color:var(--today)}
+.dh.is-today .num{background:var(--today);color:#fff}
+.dh .cnt{font-size:11px;color:var(--muted);height:14px}
+.tg-body{flex:1;overflow-y:auto;position:relative}
+.tg-grid{display:grid;position:relative}
+.hours{position:relative}
+.hours div{height:var(--h);font-size:11px;color:var(--muted);text-align:right;padding-right:8px;transform:translateY(-8px)}
+.col{position:relative;border-left:1px solid var(--line);background:repeating-linear-gradient(to bottom,transparent 0,transparent calc(var(--h) - 1px),var(--line) calc(var(--h) - 1px),var(--line) var(--h))}
+.col.is-today{background-color:light-dark(#f5f9ff,#141b25)}
+.ev{position:absolute;border-radius:8px;padding:4px 8px;overflow:hidden;cursor:pointer;border:1px solid rgba(0,0,0,.06);box-shadow:0 1px 2px rgba(0,0,0,.08);transition:transform .12s,box-shadow .12s;color:#0b1a1f;font-size:12.5px;line-height:1.3;text-align:left}
+.ev:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(0,0,0,.18);z-index:5}
+.ev .t{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev .s{opacity:.8;white-space:nowrap}
+.ev.blocked{background:repeating-linear-gradient(45deg,light-dark(#eceff2,#252c34) 0 6px,light-dark(#f6f7f9,#1d232a) 6px 12px)!important;color:var(--muted);border:1px dashed var(--muted)}
+.now{position:absolute;left:0;right:0;height:2px;background:var(--now);z-index:6;pointer-events:none}
+.now::before{content:"";position:absolute;left:-6px;top:-5px;width:12px;height:12px;border-radius:50%;background:var(--now)}
+
+/* month */
+.mg{flex:1;display:flex;flex-direction:column;overflow:auto}
+.mg-head{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.mg-head div{padding:8px;text-align:center;font-size:12px;font-weight:700;color:var(--muted)}
+.mg-body{flex:1;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(118px,1fr)}
+.cell{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px;display:flex;flex-direction:column;gap:3px;overflow:hidden}
+.cell:nth-child(7n){border-right:0}
+.cell.out{background:var(--panel)}
+.cell.out .dn{color:var(--muted);opacity:.6}
+.dn{align-self:center;font-weight:700;font-size:13px;width:28px;height:28px;line-height:28px;text-align:center;border-radius:50%;cursor:pointer;margin-bottom:2px}
+.dn:hover{background:var(--hover)}
+.cell.is-today .dn{background:var(--today);color:#fff}
+.chip{display:flex;align-items:center;gap:6px;font-size:12px;padding:2px 6px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;border:0;background:transparent;text-align:left;width:100%}
+.chip:hover{background:var(--hover)}
+.chip i{width:8px;height:8px;border-radius:50%;flex:none}
+.chip span{overflow:hidden;text-overflow:ellipsis}
+.chip em{font-style:normal;color:var(--muted);flex:none}
+.more{font-size:12px;font-weight:700;color:var(--muted);padding:2px 6px;border:0;background:transparent;text-align:left;cursor:pointer;border-radius:6px}
+.more:hover{background:var(--hover);color:var(--ink)}
+@media(max-width:700px){.mg-body{grid-auto-rows:minmax(84px,1fr)}.chip em{display:none}header{padding:10px 12px}.range{font-size:16px;order:10;width:100%}}
+</style>
+<main id="main"></main>
+
+<style>
+/* drawer */
+.scrim{position:fixed;inset:0;background:rgba(10,14,18,.35);opacity:0;pointer-events:none;transition:opacity .2s;z-index:20}
+.scrim.open{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;height:100%;width:min(420px,100%);background:var(--bg);box-shadow:-12px 0 40px rgba(0,0,0,.2);transform:translateX(110%);visibility:hidden;transition:transform .25s,visibility .25s;z-index:21;display:flex;flex-direction:column}
+.drawer.open{transform:none;visibility:visible}
+.dr-band{height:96px;position:relative}
+.dr-close{position:absolute;top:12px;right:12px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.7);cursor:pointer;font-size:20px;color:#101418}
+.dr-body{padding:22px 24px;overflow:auto}
+.dr-body h2{margin:0 0 4px;font-size:26px;line-height:1.1}
+.dr-when{color:var(--muted);font-weight:600;margin-bottom:18px}
+.kv{display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px 12px;font-size:14px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:12px;font-weight:700}
+.dr-body details{margin-top:22px}
+.dr-body summary{cursor:pointer;color:var(--muted);font-weight:600}
+.dr-body pre{background:var(--panel);padding:12px;border-radius:10px;font-size:12px;overflow:auto;max-height:280px}
+
+/* error / paste */
+.notice{margin:40px auto;max-width:640px;padding:24px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}
+.notice h3{margin:0 0 6px;font-size:20px}
+.notice p{margin:0 0 12px;color:var(--muted)}
+.notice textarea{width:100%;min-height:160px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);font:13px/1.4 ui-monospace,Menlo,monospace}
+.notice .row{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+</style>
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="dr-band" id="drBand"><button class="dr-close" id="drClose" aria-label="Close">×</button></div>
+  <div class="dr-body" id="drBody"></div>
+</aside>
+
+<script>
+{
+const API = 'https://gopher.bicarakan.id/freud/session/list';
+const COUNSELORS = [
+  {name:'Alma',   id:'1f6c5da1-b5e1-4fdc-a67a-5c48ffba7670'},
+  {name:'Amanda', id:'1550d0ce-e088-442f-b533-d56906395933'},
+  {name:'Hidego', id:'fe5dc67c-580b-41ae-a8b4-e650e16ae6b8'},
+  {name:'Tasya', id:'8d6e203e-859d-426b-a324-b8ad857131f3'}
+];
+const HOUR = 56;              // px per hour
+const DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const FALLBACK = ['#74fcfd','#a7f3d0','#fde68a','#fbcfe8','#c7d2fe','#fed7aa'];
+
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2,'0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const addDays = (d,n) => { const x = new Date(d); x.setDate(x.getDate()+n); return x; };
+const mondayOf = d => addDays(d, -((d.getDay()+6)%7));
+const mins = t => { const [h,m] = String(t||'0:0').split(':').map(Number); return h*60+(m||0); };
+const fmtT = t => { const m = mins(t), h = Math.floor(m/60), mm = m%60; return `${h%12||12}${mm?':'+pad(mm):''} ${h<12?'am':'pm'}`; };
+
+let store = {};
+try { store = JSON.parse(localStorage.getItem('cal-prefs') || '{}'); } catch(e) {}
+const state = {
+  counselor: COUNSELORS.some(c=>c.id===store.counselor) ? store.counselor : COUNSELORS[0].id,
+  view: ['day','week','month'].includes(store.view) ? store.view : 'week',
+  cursor: new Date(new Date().setHours(0,0,0,0)),
+  byDate: {}, raw: null, reqId: 0
+};
+const save = () => { try { localStorage.setItem('cal-prefs', JSON.stringify({counselor:state.counselor, view:state.view})); } catch(e) {} };
+
+// ---------- range ----------
+function getRange(){
+  const c = state.cursor;
+  if (state.view === 'day') return {start:c, end:c};
+  if (state.view === 'week') { const s = mondayOf(c); return {start:s, end:addDays(s,6)}; }
+  return {start:new Date(c.getFullYear(), c.getMonth(), 1), end:new Date(c.getFullYear(), c.getMonth()+1, 0)};
+}
+function rangeLabel(){
+  const {start:s, end:e} = getRange();
+  if (state.view === 'day') return `${DOW[(s.getDay()+6)%7]}, ${s.getDate()} ${MONTHS[s.getMonth()]} ${s.getFullYear()}`;
+  if (state.view === 'month') return `${MONTHS[s.getMonth()]} ${s.getFullYear()}`;
+  if (s.getMonth() === e.getMonth()) return `${s.getDate()} – ${e.getDate()} ${MONTHS[s.getMonth()]} ${s.getFullYear()}`;
+  const sm = MONTHS[s.getMonth()].slice(0,3), em = MONTHS[e.getMonth()].slice(0,3);
+  return `${s.getDate()} ${sm}${s.getFullYear()!==e.getFullYear()?' '+s.getFullYear():''} – ${e.getDate()} ${em} ${e.getFullYear()}`;
+}
+
+// ---------- data ----------
+function setStatus(kind, text){ const el = $('#status'); el.className = 'status ' + kind; $('#statusText').textContent = text; }
+
+function ingest(json){
+  const list = json?.data?.session_date_list || [];
+  const by = {};
+  list.forEach(day => (day.session_list || []).forEach(s => { const d = s.date || day.date; (by[d] ||= []).push(s); }));
+  Object.values(by).forEach(a => a.sort((x,y) => mins(x.start_time) - mins(y.start_time)));
+  state.byDate = by; state.raw = json;
+}
+
+async function load(){
+  const {start, end} = (state.view === 'month') ? monthGridRange() : getRange();
+  const id = ++state.reqId;
+  setStatus('loading', 'Loading…');
+  try {
+    const res = await fetch(API, {
+      method:'POST',
+      headers:{'Content-type':'application/json','App-Version-Code':'11','App-Version-Name':'0.1.1','locale':'en_US','platform':'Web','Accept-Language':'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7'},
+      body: JSON.stringify({couselor_id:state.counselor, start_date:ymd(start), end_date:ymd(end), contact_id:'', sort:'', view:'', is_show_blocked_availability:true})
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const json = await res.json();
+    if (id !== state.reqId) return;
+    ingest(json);
+    const n = Object.values(state.byDate).flat().length;
+    setStatus('', `${n} session${n===1?'':'s'} · updated ${new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}`);
+    render();
+  } catch (err) {
+    if (id !== state.reqId) return;
+    setStatus('err', 'Could not load');
+    state.byDate = {};
+    render();
+    showError(err);
+  }
+}
+
+function showError(err){
+  const box = document.createElement('div');
+  box.className = 'notice';
+  box.innerHTML = `<h3>Couldn't reach the sessions API</h3>
+    <p>${esc(err.message)}. This is usually the browser blocking a cross-site request (CORS) or a network problem. You can paste a JSON response from the API below to view it in the calendar.</p>
+    <textarea id="pasteBox" placeholder='{"data":{"session_date_list":[...]}}'></textarea>
+    <div class="row"><button class="btn primary" id="pasteGo">Show pasted data</button><button class="btn" id="retry">Try again</button></div>`;
+  const m = $('#main'); m.prepend(box);
+  box.querySelector('#retry').onclick = load;
+  box.querySelector('#pasteGo').onclick = () => {
+    try { ingest(JSON.parse(box.querySelector('#pasteBox').value)); setStatus('', 'Showing pasted data'); render(); }
+    catch(e){ box.querySelector('p').textContent = 'That doesn’t look like valid JSON: ' + e.message; }
+  };
+}
+
+// ---------- helpers ----------
+const isBlocked = s => /block|unavail/i.test(`${s.session_type} ${s.event_status} ${s.session_style_information?.type||''}`);
+const title = s => s.session_displayed_title || s.booker_displayed_name || s.event_displayed_name || (isBlocked(s) ? 'Blocked' : 'Session');
+function color(s){
+  const c = s.session_style_information?.primary_color;
+  if (c && /^#[0-9a-f]{3,8}$/i.test(c)) return c;
+  let h = 0; for (const ch of String(s.booker_id || s.session_id)) h = (h*31 + ch.charCodeAt(0)) >>> 0;
+  return FALLBACK[h % FALLBACK.length];
+}
+function shade(hex){ // soft background from a session colour
+  let h = hex.replace('#',''); if (h.length===3) h = h.split('').map(c=>c+c).join('');
+  const [r,g,b] = [0,2,4].map(i=>parseInt(h.slice(i,i+2),16));
+  return {bg:`rgba(${r},${g},${b},.85)`, bar:`rgb(${Math.round(r*.55)},${Math.round(g*.55)},${Math.round(b*.55)})`};
+}
+function layout(list){ // column packing for overlaps
+  const items = list.map(s => ({s, a:mins(s.start_time), b:Math.max(mins(s.end_time), mins(s.start_time)+15)}));
+  let group = [], end = -1; const out = [];
+  const flush = () => { const cols = []; group.forEach(it => { let i = cols.findIndex(e => e <= it.a); if (i < 0) { i = cols.length; cols.push(0); } cols[i] = it.b; it.col = i; }); group.forEach(it => it.n = cols.length); out.push(...group); group = []; };
+  items.forEach(it => { if (it.a >= end && group.length) flush(); group.push(it); end = Math.max(end, it.b); });
+  if (group.length) flush();
+  return out;
+}
+const todayStr = () => ymd(new Date());
+
+// ---------- render ----------
+function render(){
+  $('#range').textContent = rangeLabel();
+  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === state.view));
+  const m = $('#main'); m.innerHTML = '';
+  //m.insertAdjacentHTML('beforeend', summaryHTML());
+  if (state.view === 'month') renderMonth(m); else renderGrid(m);
+}
+
+function summaryHTML(){
+  const {start, end} = getRange();
+  const all = []; for (let d = new Date(start); d <= end; d = addDays(d,1)) all.push(...(state.byDate[ymd(d)] || []));
+  const sessions = all.filter(s => !isBlocked(s));
+  const hrs = sessions.reduce((t,s) => t + Math.max(0, mins(s.end_time) - mins(s.start_time)), 0) / 60;
+  const clients = new Set(sessions.map(s => s.booker_id || title(s))).size;
+  const c = COUNSELORS.find(c => c.id === state.counselor);
+  return `<div class="summary"><span class="hl"><b>${sessions.length}</b>sessions</span><span><b>${+hrs.toFixed(1)}</b>hours booked</span><span><b>${clients}</b>clients</span><span><b>${all.length - sessions.length}</b>blocked</span><span style="margin-left:auto">Counselor <b>${esc(c?.name)}</b></span></div>`;
+}
+
+function renderGrid(m){
+  const {start} = getRange();
+  const days = state.view === 'day' ? [start] : Array.from({length:7}, (_,i) => addDays(start,i));
+  const cols = `56px repeat(${days.length},minmax(0,1fr))`;
+  const t = todayStr();
+  const wrap = document.createElement('div'); wrap.className = 'tg'; wrap.style.setProperty('--h', HOUR+'px');
+  wrap.innerHTML = `
+    <div class="tg-head" style="grid-template-columns:${cols}"><div></div>${days.map(d => {
+      const k = ymd(d), n = (state.byDate[k]||[]).filter(s=>!isBlocked(s)).length;
+      return `<div class="dh ${k===t?'is-today':''}" data-day="${k}"><div class="dow">${DOW[(d.getDay()+6)%7].toUpperCase()}</div><div class="num">${d.getDate()}</div><div class="cnt"></div></div>`;
+    }).join('')}</div>
+    <div class="tg-body"><div class="tg-grid" style="grid-template-columns:${cols};height:${HOUR*24}px">
+      <div class="hours">${Array.from({length:24},(_,h)=>`<div>${h?fmtT(h+':00'):''}</div>`).join('')}</div>
+      ${days.map(d => {
+        const k = ymd(d);
+        const evs = layout(state.byDate[k] || []).map(it => {
+          const s = it.s, c = shade(color(s)), top = it.a/60*HOUR, h = Math.max(22, (it.b-it.a)/60*HOUR - 2);
+          const w = 100/it.n, short = h < 40;
+          return `<button class="ev ${isBlocked(s)?'blocked':''}" data-sid="${esc(s.session_id)}" data-date="${k}"
+            style="top:${top}px;height:${h}px;left:calc(${w*it.col}% + 2px);width:calc(${w}% - 6px);background:${c.bg};border-left:4px solid ${c.bar}">
+            <div class="t">${esc(title(s))}${short?` <span class="s">· ${fmtT(s.start_time)}</span>`:''}</div>
+            ${short?'':`<div class="s">${fmtT(s.start_time)} – ${fmtT(s.end_time)}</div>`}</button>`;
+        }).join('');
+        const now = new Date(), nowLine = k===t ? `<div class="now" style="top:${(now.getHours()*60+now.getMinutes())/60*HOUR}px"></div>` : '';
+        return `<div class="col ${k===t?'is-today':''}">${evs}${nowLine}</div>`;
+      }).join('')}
+    </div></div>`;
+  m.appendChild(wrap);
+  const body = wrap.querySelector('.tg-body');
+  wrap.querySelector('.tg-head').style.setProperty('--sb', (body.offsetWidth - body.clientWidth) + 'px');
+  // scroll to first event or 7am
+  const firsts = days.flatMap(d => (state.byDate[ymd(d)]||[]).map(s => mins(s.start_time)));
+  const first = firsts.length ? Math.min(...firsts) : 7*60;
+  body.scrollTop = Math.max(0, (Math.min(first, 7*60) / 60) * HOUR - 12);
+}
+
+function monthGridRange(){
+  const {start, end} = getRange();
+  const s = mondayOf(start), e = addDays(mondayOf(end), 6);
+  return {start:s, end:e};
+}
+
+function renderMonth(m){
+  const {start, end} = monthGridRange();
+  const cur = state.cursor.getMonth(), t = todayStr();
+  const cells = [];
+  for (let d = new Date(start); d <= end; d = addDays(d,1)) cells.push(new Date(d));
+  const wrap = document.createElement('div'); wrap.className = 'mg';
+  wrap.innerHTML = `<div class="mg-head">${DOW.map(d=>`<div>${d}</div>`).join('')}</div>
+    <div class="mg-body">${cells.map(d => {
+      const k = ymd(d), list = state.byDate[k] || [], show = list.slice(0,3);
+      return `<div class="cell ${d.getMonth()!==cur?'out':''} ${k===t?'is-today':''}">
+        <div class="dn" data-day="${k}">${d.getDate()}</div>
+        ${show.map(s => `<button class="chip" data-sid="${esc(s.session_id)}" data-date="${k}"><i style="background:${isBlocked(s)?'var(--muted)':shade(color(s)).bar}"></i><em>${fmtT(s.start_time)}</em><span>${esc(title(s))}</span></button>`).join('')}
+        ${list.length>3?`<button class="more" data-day="${k}">+${list.length-3} more</button>`:''}
+      </div>`;
+    }).join('')}</div>`;
+  m.appendChild(wrap);
+}
+
+// ---------- drawer ----------
+function openDrawer(date, sid){
+  const s = (state.byDate[date] || []).find(x => x.session_id === sid); if (!s) return;
+  const c = shade(color(s)), d = parse(date);
+  $('#drBand').style.background = isBlocked(s) ? 'repeating-linear-gradient(45deg,#e4e7eb 0 10px,#f6f7f9 10px 20px)' : `linear-gradient(135deg, ${color(s)}, ${c.bar})`;
+  const dur = mins(s.end_time) - mins(s.start_time);
+  const rows = [
+    ['Client', s.booker_displayed_name],
+    ['Type', s.session_type && `<span class="pill">${esc(s.session_type)}</span>`, true],
+    ['Status', s.event_status && `<span class="pill">${esc(s.event_status)}</span>`, true],
+    ['Duration', dur > 0 ? `${dur} min` : ''],
+    ['Event', s.event_displayed_name],
+    ['Attendees', (s.session_attendee_list||[]).length ? (s.session_attendee_list).map(a => a.displayed_name || a.name || a.id || JSON.stringify(a)).join(', ') : ''],
+    ['Extended', s.extension_information?.extend_duration_in_minutes ? s.extension_information.extend_duration_in_minutes + ' min' : ''],
+    ['Session ID', s.session_id],
+  ].filter(r => r[1]);
+  $('#drBody').innerHTML = `<h2>${esc(title(s))}</h2>
+    <div class="dr-when">${DOW[(d.getDay()+6)%7]}, ${d.getDate()} ${MONTHS[d.getMonth()]} · ${fmtT(s.start_time)} – ${fmtT(s.end_time)}</div>
+    <dl class="kv">${rows.map(([k,v,html]) => `<dt>${k}</dt><dd>${html ? v : esc(v)}</dd>`).join('')}</dl>
+    `;
+  $('#drawer').classList.add('open'); $('#scrim').classList.add('open'); $('#drawer').setAttribute('aria-hidden','false');
+  $('#drClose').focus();
+}
+function closeDrawer(){ $('#drawer').classList.remove('open'); $('#scrim').classList.remove('open'); $('#drawer').setAttribute('aria-hidden','true'); }
+
+// ---------- events ----------
+const sel = $('#counselor');
+sel.innerHTML = COUNSELORS.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+sel.value = state.counselor;
+sel.onchange = () => { state.counselor = sel.value; save(); load(); };
+
+function shift(dir){
+  const c = state.cursor;
+  if (state.view === 'day') state.cursor = addDays(c, dir);
+  else if (state.view === 'week') state.cursor = addDays(c, 7*dir);
+  else state.cursor = new Date(c.getFullYear(), c.getMonth()+dir, 1);
+  load();
+}
+$('#prev').onclick = () => shift(-1);
+$('#next').onclick = () => shift(1);
+$('#today').onclick = () => { state.cursor = new Date(new Date().setHours(0,0,0,0)); load(); };
+$('#refresh').onclick = load;
+document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { state.view = b.dataset.view; save(); load(); });
+
+$('#main').addEventListener('click', e => {
+  const ev = e.target.closest('[data-sid]');
+  if (ev) return openDrawer(ev.dataset.date, ev.dataset.sid);
+  const day = e.target.closest('[data-day]');
+  if (day) { state.cursor = parse(day.dataset.day); state.view = 'day'; save(); load(); }
+});
+$('#scrim').onclick = closeDrawer;
+$('#drClose').onclick = closeDrawer;
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input,textarea,select')) return;
+  if (e.key === 'Escape') closeDrawer();
+  else if (e.key === 'ArrowLeft') shift(-1);
+  else if (e.key === 'ArrowRight') shift(1);
+  else if (e.key === 'd') $('[data-view=day]').click();
+  else if (e.key === 'w') $('[data-view=week]').click();
+  else if (e.key === 'm') $('[data-view=month]').click();
+  else if (e.key === 't') $('#today').click();
+});
+setInterval(() => { const n = document.querySelector('.now'); if (n) { const d = new Date(); n.style.top = (d.getHours()*60+d.getMinutes())/60*HOUR + 'px'; } }, 60000);
+
+render();
+load();
+}
+</script>
+</body>
+</html>
